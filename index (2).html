@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MedQR — Ficha Médica de Emergencia</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    :root {
+      --red:       #C0392B;
+      --red-dark:  #962d22;
+      --red-light: #fdf2f1;
+      --ink:       #1a1a1a;
+      --ink-mid:   #4a4a4a;
+      --ink-light: #888;
+      --rule:      #e0e0e0;
+      --bg:        #f7f6f3;
+      --white:     #ffffff;
+      --radius:    10px;
+      --shadow:    0 2px 14px rgba(0,0,0,.08);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Georgia','Times New Roman',serif; background: var(--bg); color: var(--ink); min-height: 100vh; }
+
+    /* HEADER */
+    header { background: var(--red); color: var(--white); padding: 18px 24px; display: flex; align-items: center; gap: 14px; }
+    .header-cross { width: 36px; height: 36px; background: var(--white); border-radius: 4px; display: grid; place-items: center; flex-shrink: 0; }
+    .header-cross svg { width: 22px; height: 22px; }
+    header h1 { font-size: 1.2rem; font-weight: bold; line-height: 1.2; }
+    header p { font-size: .78rem; opacity: .85; font-family: sans-serif; margin-top: 2px; }
+
+    /* PRIVACY */
+    .privacy-banner { background: #eaf4ea; border-left: 4px solid #4caf50; margin: 20px auto; max-width: 680px; padding: 12px 16px; border-radius: 0 var(--radius) var(--radius) 0; font-family: sans-serif; font-size: .82rem; color: #2e5e2e; line-height: 1.5; }
+
+    /* WRAPPER */
+    .app { max-width: 680px; margin: 0 auto; padding: 0 16px 60px; }
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* PROGRESS */
+    .progress-wrap { margin: 24px 0 6px; display: flex; gap: 5px; }
+    .progress-step { flex: 1; height: 5px; border-radius: 3px; background: var(--rule); transition: background .3s; }
+    .progress-step.done { background: var(--red); }
+    .progress-label { font-family: sans-serif; font-size: .76rem; color: var(--ink-light); margin-bottom: 16px; }
+
+    /* STEP HEAD */
+    .step-head { border-left: 4px solid var(--red); padding-left: 12px; margin-bottom: 22px; }
+    .step-head h2 { font-size: 1.1rem; font-weight: bold; }
+    .step-head p { font-family: sans-serif; font-size: .8rem; color: var(--ink-mid); margin-top: 3px; }
+
+    /* FIELDS */
+    .field { margin-bottom: 18px; }
+    label { display: block; font-family: sans-serif; font-size: .83rem; font-weight: 600; color: var(--ink); margin-bottom: 5px; }
+    label .req { color: var(--red); margin-left: 2px; }
+    label .hint { font-weight: 400; color: var(--ink-light); font-size: .76rem; display: block; margin-top: 1px; }
+    input[type="text"], input[type="date"], input[type="tel"], input[type="email"], input[type="number"], select, textarea {
+      width: 100%; padding: 10px 12px; border: 1.5px solid var(--rule); border-radius: var(--radius);
+      font-size: .93rem; font-family: sans-serif; color: var(--ink); background: var(--white);
+      transition: border-color .2s; appearance: none; -webkit-appearance: none;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--red); box-shadow: 0 0 0 3px rgba(192,57,43,.1); }
+    textarea { resize: vertical; min-height: 76px; }
+    .field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field-trio { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    @media(max-width:480px){ .field-pair,.field-trio { grid-template-columns: 1fr; } }
+
+    /* RADIO */
+    .radio-group { display: flex; gap: 10px; flex-wrap: wrap; }
+    .radio-group label { font-weight: 400; display: flex; align-items: center; gap: 6px; cursor: pointer; background: var(--white); border: 1.5px solid var(--rule); border-radius: 8px; padding: 7px 13px; font-size: .86rem; transition: border-color .2s, background .2s; }
+    .radio-group input[type="radio"] { accent-color: var(--red); width: 15px; height: 15px; }
+    .radio-group label:has(input:checked) { border-color: var(--red); background: var(--red-light); }
+
+    /* REPEATER */
+    .repeater-item { background: var(--white); border: 1.5px solid var(--rule); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; position: relative; }
+    .repeater-item .remove-btn { position: absolute; top: 10px; right: 10px; background: none; border: none; color: var(--ink-light); font-size: 1.1rem; cursor: pointer; line-height: 1; }
+    .repeater-item .remove-btn:hover { color: var(--red); }
+    .add-btn { display: flex; align-items: center; gap: 6px; background: none; border: 1.5px dashed var(--rule); border-radius: var(--radius); padding: 10px 16px; font-family: sans-serif; font-size: .84rem; color: var(--ink-mid); cursor: pointer; width: 100%; justify-content: center; transition: border-color .2s, color .2s; }
+    .add-btn:hover { border-color: var(--red); color: var(--red); }
+
+    /* SECTION DIVIDER */
+    .section-divider { font-family: sans-serif; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-light); border-bottom: 1px solid var(--rule); padding-bottom: 6px; margin: 24px 0 16px; }
+
+    /* BUTTONS */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 26px; border: none; border-radius: var(--radius); font-family: sans-serif; font-size: .97rem; font-weight: 600; cursor: pointer; transition: background .2s, transform .1s; }
+    .btn:active { transform: scale(.98); }
+    .btn-primary { background: var(--red); color: var(--white); }
+    .btn-primary:hover { background: var(--red-dark); }
+    .btn-secondary { background: var(--white); color: var(--ink); border: 1.5px solid var(--rule); }
+    .btn-secondary:hover { border-color: #aaa; }
+    .btn-big { width: 100%; padding: 17px; font-size: 1rem; border-radius: 12px; margin-bottom: 12px; }
+    .btn-green { background: #2d8a2d; color: var(--white); }
+    .btn-green:hover { background: #246824; }
+    .btn-blue { background: #1a5fa8; color: var(--white); }
+    .btn-blue:hover { background: #154d8a; }
+    .nav-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 26px; }
+    .nav-row .btn { flex: 1; }
+
+    /* EMERGENCY BANNER on step 1 */
+    .emergency-banner { background: var(--red); color: var(--white); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 22px; font-family: sans-serif; font-size: .9rem; line-height: 1.5; }
+    .emergency-banner strong { font-size: 1rem; display: block; margin-bottom: 3px; }
+
+    /* OUTPUT */
+    #wallet-card { background: var(--white); border: 2px solid var(--ink); border-radius: 12px; padding: 16px; max-width: 560px; margin: 0 auto 26px; box-shadow: var(--shadow); }
+    .card-header { display: flex; align-items: center; gap: 10px; border-bottom: 1.5px solid var(--rule); padding-bottom: 10px; margin-bottom: 12px; }
+    .card-cross { width: 26px; height: 26px; background: var(--red); border-radius: 4px; display: grid; place-items: center; flex-shrink: 0; }
+    .card-cross svg { width: 16px; height: 16px; }
+    .card-title { font-size: .82rem; font-weight: bold; line-height: 1.2; }
+    .card-subtitle { font-size: .68rem; color: var(--ink-mid); font-family: sans-serif; }
+    .card-body { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    #qr-container { width: 100%; display: flex; justify-content: center; }
+    #qr-container canvas { display: block; width: 100%; max-width: 440px; height: auto; image-rendering: pixelated; }
+    .card-info { width: 100%; text-align: center; font-family: sans-serif; font-size: .9rem; line-height: 1.8; }
+    .card-info .name { font-size: 1.15rem; font-weight: bold; margin-bottom: 6px; font-family: Georgia,serif; }
+    .card-info .row { color: var(--ink-mid); }
+    .card-info .row strong { color: var(--ink); }
+    .card-info .allergy-row { margin-top: 8px; background: #fff3f3; border: 1px solid #f8c8c8; border-radius: 5px; padding: 6px 12px; color: var(--red); font-weight: 600; font-size: 1rem; }
+    .card-scan-hint { text-align: center; font-family: sans-serif; font-size: .64rem; color: var(--ink-light); margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--rule); }
+
+    /* PREVIEW CARD */
+    .preview-card { background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; margin-bottom: 16px; }
+    .preview-section { padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+    .preview-section:last-child { border-bottom: none; }
+    .preview-allergy { background: #fff5f5; border-left: 4px solid var(--red); }
+    .preview-emergency { background: #fff8e1; border-left: 4px solid #f59f00; }
+    .preview-section-title { font-family: sans-serif; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-light); margin-bottom: 8px; }
+    .preview-row { display: flex; gap: 10px; margin-bottom: 5px; font-family: sans-serif; font-size: .85rem; line-height: 1.4; }
+    .preview-label { flex-shrink: 0; width: 130px; color: var(--ink-light); font-size: .78rem; }
+    .preview-val { color: var(--ink); font-weight: 500; flex: 1; }
+    .preview-val-full { color: var(--red); font-family: sans-serif; font-size: .88rem; font-weight: 600; line-height: 1.5; }
+    .preview-list { font-family: sans-serif; font-size: .83rem; color: var(--ink); line-height: 1.8; }
+    .preview-list li { margin-left: 14px; }
+
+    /* ACTION */
+    .action-section { margin-top: 6px; }
+    .action-section h3 { font-family: sans-serif; font-size: .8rem; font-weight: 600; color: var(--ink-mid); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 12px; }
+    .restart-row { text-align: center; margin-top: 22px; }
+    .restart-row button { background: none; border: none; font-family: sans-serif; font-size: .8rem; color: var(--ink-light); cursor: pointer; text-decoration: underline; }
+
+    /* ERROR */
+    #error-banner { background:#fff0f0; border:2px solid var(--red); border-radius:10px; padding:12px 16px; font-family:sans-serif; font-size:.88rem; color:#7a1010; font-weight:600; margin-bottom:18px; }
+
+    /* PRINT */
+    @media print {
+      body * { visibility: hidden; }
+      #print-zone, #print-zone * { visibility: visible; }
+      #print-zone { position: fixed; top: 0; left: 0; width: 100vw; display: flex; align-items: center; justify-content: center; padding: 20px; }
+      #wallet-card { border: 2px solid #000; box-shadow: none; max-width: 360px; width: 100%; }
+    }
+
+    /* ── VIEWER (ficha para paramédico) ── */
+    #viewer-screen { display: none; }
+    #viewer-screen.active { display: block; }
+    .viewer-header { background: var(--red); color: #fff; padding: 20px 20px 16px; margin-bottom: 0; }
+    .viewer-header h1 { font-size: 1.1rem; font-weight: bold; font-family: sans-serif; }
+    .viewer-header p  { font-size: .78rem; opacity: .85; font-family: sans-serif; margin-top: 3px; }
+    .viewer-body { max-width: 680px; margin: 0 auto; padding: 0 0 60px; }
+    .v-section { border-bottom: 1px solid var(--rule); }
+    .v-section:last-child { border-bottom: none; }
+    .v-section-inner { padding: 14px 20px; }
+    .v-section-title { font-family: sans-serif; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-light); margin-bottom: 10px; }
+    .v-emergency { background: #fff8e1; border-left: 5px solid #f59f00; }
+    .v-allergy   { background: #fff0f0; border-left: 5px solid var(--red); }
+    .v-emergency .v-section-title { color: #b07d00; }
+    .v-allergy   .v-section-title { color: var(--red); }
+    .v-contact-row { margin-bottom: 8px; font-family: sans-serif; font-size: .9rem; }
+    .v-contact-name { font-weight: 700; color: var(--ink); }
+    .v-contact-rel  { color: var(--ink-light); font-size: .8rem; }
+    .v-contact-tel  { color: #1a5fa8; font-weight: 600; font-size: .95rem; }
+    .v-allergy-text { font-family: sans-serif; font-size: .95rem; font-weight: 700; color: var(--red); line-height: 1.6; }
+    .v-row { display: flex; gap: 12px; margin-bottom: 6px; font-family: sans-serif; font-size: .88rem; line-height: 1.4; }
+    .v-label { flex-shrink: 0; width: 120px; color: var(--ink-light); font-size: .8rem; }
+    .v-val   { color: var(--ink); font-weight: 500; flex: 1; }
+    .v-list  { font-family: sans-serif; font-size: .88rem; line-height: 1.9; padding-left: 4px; }
+    .v-list-item { display: flex; gap: 8px; margin-bottom: 2px; }
+    .v-list-item::before { content: '•'; color: var(--red); font-weight: bold; flex-shrink: 0; }
+    .v-list-sub { color: var(--ink-mid); font-size: .82rem; }
+    .v-fecha { font-family: sans-serif; font-size: .72rem; color: var(--ink-light); padding: 10px 20px; background: var(--bg); text-align: right; }
+
+    /* ── CHARACTER COUNTER ── */
+    .char-count { display: block; text-align: right; font-family: sans-serif; font-size: .7rem; color: var(--ink-light); margin-top: 3px; min-height: 1em; }
+    .char-count.near { color: #b07d00; }
+    .char-count.full { color: var(--red); font-weight: 600; }
+    .add-btn:disabled { opacity: .5; cursor: not-allowed; border-color: var(--rule); color: var(--ink-light); }
+
+    /* ── QR SPACE METER (sticky, visible while filling the form) ── */
+    #qr-meter { position: sticky; bottom: 0; z-index: 20; background: var(--white); border-top: 1px solid var(--rule); box-shadow: 0 -2px 10px rgba(0,0,0,.06); padding: 8px 16px 10px; font-family: sans-serif; font-size: .76rem; color: var(--ink-mid); }
+    #qr-meter .meter-inner { max-width: 680px; margin: 0 auto; }
+    #qr-meter .meter-bar { height: 7px; background: var(--rule); border-radius: 4px; overflow: hidden; margin-top: 5px; }
+    #qr-meter .meter-fill { height: 100%; width: 0; background: #2d8a2d; transition: width .3s, background .3s; }
+    @media print { #qr-meter { display: none !important; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-cross">
+    <svg viewBox="0 0 22 22" fill="none"><rect x="9" y="2" width="4" height="18" rx="1" fill="#C0392B"/><rect x="2" y="9" width="18" height="4" rx="1" fill="#C0392B"/></svg>
+  </div>
+  <div>
+    <h1>MedQR — Ficha Médica de Emergencia</h1>
+    <p>Genera tu código QR con información médica para primeros auxilios</p>
+  </div>
+</header>
+
+<div class="app">
+
+
+  <!-- ══ VIEWER — ficha para paramédico ══ -->
+  <div id="viewer-screen">
+    <div class="viewer-header">
+      <h1>🚨 FICHA MÉDICA DE EMERGENCIA</h1>
+      <p id="v-elaboracion"></p>
+    </div>
+    <div class="viewer-body" id="viewer-body"></div>
+  </div>
+
+  <div class="privacy-banner">
+    🔒 <strong>Tu privacidad está protegida.</strong> Tu información <em>nunca sale de tu dispositivo</em>. El código QR se genera completamente en tu navegador, sin servidores ni cuentas.
+  </div>
+
+  <!-- ══ PASO 1: CONTACTO DE EMERGENCIA ══ -->
+  <div id="step-1" class="screen active">
+    <div class="progress-wrap">
+      <div class="progress-step done"></div>
+      <div class="progress-step"></div>
+      <div class="progress-step"></div>
+      <div class="progress-step"></div>
+      <div class="progress-step"></div>
+    </div>
+    <p class="progress-label">Paso 1 de 5</p>
+
+    <div class="emergency-banner">
+      <strong>🚨 Lo primero: ¿A quién llamamos en caso de emergencia?</strong>
+      Esta información aparecerá al frente de tu ficha para que los paramédicos la vean de inmediato.
+    </div>
+
+    <div class="step-head">
+      <h2>Contacto de emergencia</h2>
+      <p>Mínimo un contacto. Puede ser familiar, amigo de confianza o cuidador.</p>
+    </div>
+
+    <div id="contacts-repeater">
+      <div class="repeater-item" data-index="0">
+        <div class="field-pair">
+          <div class="field"><label>Nombre <span class="req">*</span></label><input type="text" class="c-nombre" placeholder="Nombre completo" /></div>
+          <div class="field"><label>Teléfono <span class="req">*</span></label><input type="tel" class="c-tel" placeholder="+52 55 1234 5678" /></div>
+        </div>
+        <div class="field"><label>Parentesco / relación</label><input type="text" class="c-rel" placeholder="Ej. hija, médico de cabecera, vecino…" /></div>
+      </div>
+    </div>
+    <button class="add-btn" onclick="addContact()">+ Agregar otro contacto</button>
+
+    <div class="nav-row" style="justify-content:flex-end;">
+      <button class="btn btn-primary" style="flex:0 0 auto;min-width:160px;" onclick="goTo(2)">Siguiente →</button>
+    </div>
+  </div>
+
+  <!-- ══ PASO 2: DATOS PERSONALES ══ -->
+  <div id="step-2" class="screen">
+    <div class="progress-wrap">
+      <div class="progress-step done"></div>
+      <div class="progress-step done"></div>
+      <div class="progress-step"></div>
+      <div class="progress-step"></div>
+      <div class="progress-step"></div>
+    </div>
+    <p class="progress-label">Paso 2 de 5</p>
+
+    <div class="step-head">
+      <h2>Datos personales</h2>
+      <p>Información de identificación básica.</p>
+    </div>
+
+    <div class="field"><label>Nombre completo <span class="req">*</span></label><input type="text" id="nombre" placeholder="Nombre(s) y apellidos" /></div>
+
+    <div class="field-pair">
+      <div class="field"><label>Fecha de nacimiento <span class="req">*</span></label><input type="date" id="fecha_nac" /></div>
+      <div class="field"><label>Lugar de nacimiento</label><input type="text" id="lugar_nac" placeholder="Ciudad, Estado" /></div>
+    </div>
+
+    <div class="section-divider">Tipo de sangre y medidas</div>
+
+    <div class="field-trio">
+      <div class="field">
+        <label>Tipo de sangre</label>
+        <select id="tipo_sangre">
+          <option value="">— No sé —</option>
+          <option>A+</option><option>A−</option><option>B+</option><option>B−</option>
+          <option>AB+</option><option>AB−</option><option>O+</option><option>O−</option>
+        </select>
+      </div>
+      <div class="field"><label>Peso (kg)</label><input type="number" id="peso" placeholder="Ej. 78" min="20" max="300" /></div>
+      <div class="field"><label>Estatura (cm)</label><input type="number" id="estatura" placeholder="Ej. 170" min="50" max="250" /></div>
+    </div>
+
+    <div class="section-divider">Seguro y afiliación</div>
+
+    <div class="field-pair">
+      <div class="field"><label>Número de afiliación IMSS</label><input type="text" id="imss" placeholder="NSS" /></div>
+      <div class="field"><label>Seguro de gastos médicos mayores</label><input type="text" id="seguro_nombre" placeholder="Nombre de la aseguradora" /></div>
+    </div>
+    <div class="field-pair">
+      <div class="field"><label>Número de póliza</label><input type="text" id="seguro_poliza" placeholder="No. de póliza" /></div>
+      <div class="field"><label>Vigencia del seguro</label><input type="date" id="seguro_vigencia" /></div>
+    </div>
+
+    <div class="section-divider">Datos de contacto propios</div>
+
+    <div class="field"><label>Dirección actual</label><input type="text" id="direccion" placeholder="Calle, número, colonia, ciudad" /></div>
+    <div class="field-pair">
+      <div class="field"><label>Celular propio</label><input type="tel" id="celular" placeholder="+52 55 …" /></div>
+      <div class="field"><label>Email</label><input type="email" id="email" placeholder="correo@ejemplo.com" /></div>
+    </div>
+
+    <div class="section-divider">Voluntad anticipada</div>
+    <div class="field">
+      <label>Testimonio de voluntad anticipada (DNR)</label>
+      <div class="radio-group">
+        <label><input type="radio" name="dnr" value="No" checked /> No tengo</label>
+        <label><input type="radio" name="dnr" value="Sí — documento en casa" /> Sí, en casa</label>
+        <label><input type="radio" name="dnr" value="Sí — documento con médico" /> Sí, con mi médico</label>
+      </div>
+    </div>
+
+    <div class="nav-row">
+      <button class="btn btn-secondary" onclick="goTo(1)">← Atrás</button>
+      <button class="btn btn-primary" onclick="goTo(3)">Siguiente →</button>
+    </div>
+  </div>
+
+  <!-- ══ PASO 3: ANTECEDENTES ══ -->
+  <div id="step-3" class="screen">
+    <div class="progress-wrap">
+      <div class="progress-step done"></div>
+      <div class="progress-step done"></div>
+      <div class="progress-step done"></div>
+      <div class="progress-step"></div>
+      <div class="progress-step"></div>
+    </div>
+    <p class="progress-label">Paso 3 de 5</p>
+
+    <div class="step-head">
+      <h2>Antecedentes y enfermedades</h2>
+      <p>Información que los paramédicos necesitan para tratarte correctamente.</p>
+    </div>
+
+    <div class="field">
+      <label>Antecedentes familiares <span class="hint">Enfermedades hereditarias relevantes (diabetes, cardiopatías, cáncer…)</span></label>
+      <textarea id="antecedentes_fam" placeholder="Ej. padre con diabetes tipo 2, madre con hipertensión…"></textarea>
+    </div>
+
+    <div class="section-divider">Enfermedades actuales</div>
+    <div id="enfermedades-repeater">
+      <div class="repeater-item" data-index="0">
+        <div class="field-pair">
+          <div class="field"><label>Enfermedad / condición</label><input type="text" class="enf-nombre" placeholder="Ej. Diabetes tipo 2, Hipertensión…" /></div>
+          <div class="field"><label>Desde</label><input type="text" class="enf-desde" placeholder="Ej. 2015" /></div>
+        </div>
+      </div>
+    </div>
+    <button class="add-btn" onclick="addEnfermedad()">+ Agregar otra enfermedad</button>
+
+    <div class="section-divider">Alergias e intolerancias</div>
+    <div id="alergias-repeater">
+      <div class="repeater-item" data-index="0">
+        <div class="field-pair">
+          <div class="field"><label>Alergia / intolerancia <span class="req">*</span></label><input type="text" class="aler-nombre" placeholder="Ej. Penicilina, mariscos, latex…" /></div>
+          <div class="field"><label>Desde</label><input type="text" class="aler-desde" placeholder="Ej. desde niño, 2010…" /></div>
+        </div>
+      </div>
+    </div>
+    <button class="add-btn" onclick="addAlergia()">+ Agregar otra alergia</button>
+
+    <div class="nav-row">
+      <button class="btn btn-secondary" onclick="goTo(2)">← Atrás</button>
+      <button class="btn btn-primary" onclick="goTo(4)">Siguiente →</button>
+    </div>
+  </div>
+
+  <!-- ══ PASO 4: TRATAMIENTOS ══ -->
+  <div id="step-4" class="screen">
+    <div class="progress-wrap">
+      <div class="progress-step done"></div>
+      <div class="progress-step done"></div>
+      <div class="progress-step done"></div>
+      <div class="progress-step done"></div>
+      <div class="progress-step"></div>
+    </div>
+    <p class="progress-label">Paso 4 de 5</p>
+
+    <div class="step-head">
+      <h2>Tratamientos y operaciones</h2>
+      <p>Medicamentos, suplementos y cirugías previas.</p>
+    </div>
+
+    <div class="section-divider">Medicamentos actuales</div>
+    <div id="medicamentos-repeater">
+      <div class="repeater-item" data-index="0">
+        <div class="field-pair">
+          <div class="field"><label>Medicamento y dosis</label><input type="text" class="med-nombre" placeholder="Ej. Metformina 500mg" /></div>
+          <div class="field"><label>Padecimiento que trata</label><input type="text" class="med-padecimiento" placeholder="Ej. Prediabetes" /></div>
+        </div>
+        <div class="field-pair">
+          <div class="field"><label>Frecuencia</label><input type="text" class="med-freq" placeholder="Ej. 1 vez al día, cada 8hrs…" /></div>
+          <div class="field"><label>Desde</label><input type="text" class="med-desde" placeholder="Ej. 2020" /></div>
+        </div>
+      </div>
+    </div>
+    <button class="add-btn" onclick="addMedicamento()">+ Agregar otro medicamento</button>
+
+    <div class="section-divider">Complementos alimenticios y suplementos</div>
+    <div id="suplementos-repeater">
+      <div class="repeater-item" data-index="0">
+        <div class="field-pair">
+          <div class="field"><label>Suplemento / vitamina</label><input type="text" class="sup-nombre" placeholder="Ej. Omega 3, Vitamina D, Magnesio…" /></div>
+          <div class="field"><label>Dosis / frecuencia</label><input type="text" class="sup-dosis" placeholder="Ej. 1000mg diario" /></div>
+        </div>
+      </div>
+    </div>
+    <button class="add-btn" onclick="addSuplemento()">+ Agregar otro suplemento</button>
+
+    <div class="section-divider">Operaciones anteriores</div>
+    <div id="operaciones-repeater">
+      <div class="repeater-item" data-index="0">
+        <div class="field-pair">
+          <div class="field"><label>Operación / procedimiento</label><input type="text" class="op-nombre" placeholder="Ej. Bypass coronario, apendicectomía…" /></div>
+          <div class="field"><label>Año</label><input type="text" class="op-año" placeholder="Ej. 2019" /></div>
+        </div>
+      </div>
+    </div>
+    <button class="add-btn" onclick="addOperacion()">+ Agregar otra operación</button>
+
+    <div class="section-divider">Dispositivos médicos implantados</div>
+    <div class="field">
+      <label><span class="hint">Marcapasos, DAI, stent, bomba de insulina, prótesis…</span></label>
+      <input type="text" id="dispositivos" placeholder="Ej. Marcapasos Boston Scientific (2021), stent coronario. Escribe 'Ninguno' si no aplica." />
+    </div>
+
+    <div class="nav-row">
+      <button class="btn btn-secondary" onclick="goTo(3)">← Atrás</button>
+      <button class="btn btn-primary" onclick="goTo(5)">Siguiente →</button>
+    </div>
+  </div>
+
+  <!-- ══ PASO 5: MÉDICOS ══ -->
+  <div id="step-5" class="screen">
+    <div class="progress-wrap">
+      <div class="progress-step done"></div>
+      <div class="progress-step done"></div>
+      <div class="progress-step done"></div>
+      <div class="progress-step done"></div>
+      <div class="progress-step done"></div>
+    </div>
+    <p class="progress-label">Paso 5 de 5</p>
+
+    <div class="step-head">
+      <h2>Médicos actuales</h2>
+      <p>Un médico por especialidad o padecimiento.</p>
+    </div>
+
+    <div id="medicos-repeater">
+      <div class="repeater-item" data-index="0">
+        <div class="field-pair">
+          <div class="field"><label>Nombre del médico</label><input type="text" class="doc-nombre" placeholder="Dr. / Dra." /></div>
+          <div class="field"><label>Especialidad</label><input type="text" class="doc-esp" placeholder="Ej. Cardiólogo, Internista, Endocrinólogo…" /></div>
+        </div>
+        <div class="field-pair">
+          <div class="field"><label>Teléfono / consultorio</label><input type="tel" class="doc-tel" placeholder="+52 55 …" /></div>
+          <div class="field"><label>Padecimiento que atiende</label><input type="text" class="doc-pad" placeholder="Ej. Diabetes, Hipertensión…" /></div>
+        </div>
+      </div>
+    </div>
+    <button class="add-btn" onclick="addMedico()">+ Agregar otro médico</button>
+
+    <div class="field" style="margin-top:20px;">
+      <label>Notas adicionales <span class="hint">Cualquier otra información relevante para paramédicos.</span></label>
+      <textarea id="notas" placeholder="Ej. paciente vive solo, no habla inglés, tiene perro en casa…"></textarea>
+    </div>
+
+    <div class="nav-row">
+      <button class="btn btn-secondary" onclick="goTo(4)">← Atrás</button>
+      <button class="btn btn-primary" onclick="showPreview()">Revisar información →</button>
+    </div>
+  </div>
+
+  <!-- ══ VISTA PREVIA ══ -->
+  <div id="preview-screen" class="screen">
+    <div class="step-head" style="margin-top:20px;">
+      <h2>Revisa tu información</h2>
+      <p>Confirma que todo esté correcto antes de generar tu código QR.</p>
+    </div>
+    <div id="preview-content" class="preview-card"></div>
+    <div id="qr-density-note" style="font-family:sans-serif;font-size:.78rem;border-radius:8px;padding:10px 14px;margin:14px 0 4px;line-height:1.5;"></div>
+    <p style="font-family:sans-serif;font-size:.78rem;color:var(--ink-light);margin:12px 0 4px;">¿Algo está mal? Regresa y corrígelo.</p>
+    <div class="nav-row">
+      <button class="btn btn-secondary" onclick="goTo(5)">← Corregir</button>
+      <button class="btn btn-primary" style="background:#2d8a2d;" onclick="generateQR()">✅ Generar código QR</button>
+    </div>
+  </div>
+
+  <!-- ══ OUTPUT ══ -->
+  <div id="output-screen" class="screen">
+    <p style="font-size:1.15rem;font-weight:bold;margin:20px 0 4px;">✅ ¡Tu ficha médica está lista!</p>
+    <p style="font-family:sans-serif;font-size:.82rem;color:var(--ink-mid);margin-bottom:22px;">Tu tarjeta para imprimir, lista para descargar.</p>
+
+    <div id="print-zone">
+      <div id="wallet-card">
+        <div class="card-header">
+          <div class="card-cross">
+            <svg viewBox="0 0 22 22" fill="none"><rect x="9" y="2" width="4" height="18" rx="1" fill="white"/><rect x="2" y="9" width="18" height="4" rx="1" fill="white"/></svg>
+          </div>
+          <div>
+            <div class="card-title">FICHA MÉDICA DE EMERGENCIA</div>
+            <div class="card-subtitle">Escanea el código QR para ver toda la información</div>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="qr-container"></div>
+          <div class="card-info">
+            <div class="name" id="ci-nombre"></div>
+            <div class="row" id="ci-contacto-row"></div>
+            <div class="row"><strong>Nacimiento:</strong> <span id="ci-dob"></span></div>
+            <div class="row"><strong>Sangre:</strong> <span id="ci-sangre"></span></div>
+            <div class="allergy-row" id="ci-alergias"></div>
+          </div>
+        </div>
+        <div class="card-scan-hint">EN CASO DE EMERGENCIA — ESCANEAR CÓDIGO QR</div>
+      </div>
+    </div>
+
+    <div class="action-section">
+      <div id="wallet-actions">
+        <h3>Tarjeta para imprimir</h3>
+        <button class="btn btn-big btn-green" onclick="printCard()">🖨️ Imprimir tarjeta ahora</button>
+        <button class="btn btn-big btn-secondary" onclick="downloadWallet()">⬇️ Descargar como imagen</button>
+      </div>
+    </div>
+
+    <div class="restart-row"><button onclick="restart()">↩ Empezar de nuevo</button></div>
+  </div>
+
+</div><!-- /app -->
+
+<div id="qr-meter">
+  <div class="meter-inner">
+    <span id="qr-meter-text">Espacio usado en el código QR: calculando…</span>
+    <div class="meter-bar"><div class="meter-fill" id="qr-meter-fill"></div></div>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════
+   NAVIGATION
+══════════════════════════════════════════ */
+function goTo(n) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  let target;
+  if (n === 'output')   target = document.getElementById('output-screen');
+  else if (n === 'preview') target = document.getElementById('preview-screen');
+  else target = document.getElementById('step-' + n);
+  if (target) target.classList.add('active');
+  const meter = document.getElementById('qr-meter');
+  if (meter) meter.style.display = (n === 'output') ? 'none' : '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ══════════════════════════════════════════
+   REPEATER HELPERS
+══════════════════════════════════════════ */
+function makeRemoveBtn(onClick) {
+  const btn = document.createElement('button');
+  btn.className = 'remove-btn';
+  btn.textContent = '✕';
+  btn.onclick = () => { onClick(); refreshAddButtons(); scheduleMeter(); };
+  return btn;
+}
+
+function addContact() {
+  const wrap = document.getElementById('contacts-repeater');
+  const div = document.createElement('div');
+  div.className = 'repeater-item';
+  div.innerHTML = `
+    <div class="field-pair">
+      <div class="field"><label>Nombre</label><input type="text" class="c-nombre" placeholder="Nombre completo" /></div>
+      <div class="field"><label>Teléfono</label><input type="tel" class="c-tel" placeholder="+52 55 …" /></div>
+    </div>
+    <div class="field"><label>Parentesco / relación</label><input type="text" class="c-rel" placeholder="Ej. hija, vecino…" /></div>`;
+  div.appendChild(makeRemoveBtn(() => div.remove()));
+  wrap.appendChild(div);
+}
+
+function addEnfermedad() {
+  const wrap = document.getElementById('enfermedades-repeater');
+  const div = document.createElement('div');
+  div.className = 'repeater-item';
+  div.innerHTML = `
+    <div class="field-pair">
+      <div class="field"><label>Enfermedad / condición</label><input type="text" class="enf-nombre" placeholder="Ej. Colesterol alto…" /></div>
+      <div class="field"><label>Desde</label><input type="text" class="enf-desde" placeholder="Ej. 2018" /></div>
+    </div>`;
+  div.appendChild(makeRemoveBtn(() => div.remove()));
+  wrap.appendChild(div);
+}
+
+function addAlergia() {
+  const wrap = document.getElementById('alergias-repeater');
+  const div = document.createElement('div');
+  div.className = 'repeater-item';
+  div.innerHTML = `
+    <div class="field-pair">
+      <div class="field"><label>Alergia / intolerancia</label><input type="text" class="aler-nombre" placeholder="Ej. Ibuprofeno…" /></div>
+      <div class="field"><label>Desde</label><input type="text" class="aler-desde" placeholder="Ej. 2005" /></div>
+    </div>`;
+  div.appendChild(makeRemoveBtn(() => div.remove()));
+  wrap.appendChild(div);
+}
+
+function addMedicamento() {
+  const wrap = document.getElementById('medicamentos-repeater');
+  const div = document.createElement('div');
+  div.className = 'repeater-item';
+  div.innerHTML = `
+    <div class="field-pair">
+      <div class="field"><label>Medicamento y dosis</label><input type="text" class="med-nombre" placeholder="Ej. Losartán 50mg" /></div>
+      <div class="field"><label>Padecimiento que trata</label><input type="text" class="med-padecimiento" placeholder="Ej. Hipertensión" /></div>
+    </div>
+    <div class="field-pair">
+      <div class="field"><label>Frecuencia</label><input type="text" class="med-freq" placeholder="Ej. 1 vez al día" /></div>
+      <div class="field"><label>Desde</label><input type="text" class="med-desde" placeholder="Ej. 2018" /></div>
+    </div>`;
+  div.appendChild(makeRemoveBtn(() => div.remove()));
+  wrap.appendChild(div);
+}
+
+function addSuplemento() {
+  const wrap = document.getElementById('suplementos-repeater');
+  const div = document.createElement('div');
+  div.className = 'repeater-item';
+  div.innerHTML = `
+    <div class="field-pair">
+      <div class="field"><label>Suplemento / vitamina</label><input type="text" class="sup-nombre" placeholder="Ej. Vitamina C…" /></div>
+      <div class="field"><label>Dosis / frecuencia</label><input type="text" class="sup-dosis" placeholder="Ej. 500mg diario" /></div>
+    </div>`;
+  div.appendChild(makeRemoveBtn(() => div.remove()));
+  wrap.appendChild(div);
+}
+
+function addOperacion() {
+  const wrap = document.getElementById('operaciones-repeater');
+  const div = document.createElement('div');
+  div.className = 'repeater-item';
+  div.innerHTML = `
+    <div class="field-pair">
+      <div class="field"><label>Operación / procedimiento</label><input type="text" class="op-nombre" placeholder="Ej. Cateterismo…" /></div>
+      <div class="field"><label>Año</label><input type="text" class="op-año" placeholder="Ej. 2021" /></div>
+    </div>`;
+  div.appendChild(makeRemoveBtn(() => div.remove()));
+  wrap.appendChild(div);
+}
+
+function addMedico() {
+  const wrap = document.getElementById('medicos-repeater');
+  const div = document.createElement('div');
+  div.className = 'repeater-item';
+  div.innerHTML = `
+    <div class="field-pair">
+      <div class="field"><label>Nombre del médico</label><input type="text" class="doc-nombre" placeholder="Dr. / Dra." /></div>
+      <div class="field"><label>Especialidad</label><input type="text" class="doc-esp" placeholder="Ej. Cardiólogo…" /></div>
+    </div>
+    <div class="field-pair">
+      <div class="field"><label>Teléfono / consultorio</label><input type="tel" class="doc-tel" placeholder="+52 55 …" /></div>
+      <div class="field"><label>Padecimiento que atiende</label><input type="text" class="doc-pad" placeholder="Ej. Diabetes…" /></div>
+    </div>`;
+  div.appendChild(makeRemoveBtn(() => div.remove()));
+  wrap.appendChild(div);
+}
+
+/* ══════════════════════════════════════════
+   LIMITS
+   Per-box character limits and per-list item caps.
+   Sized from a real, very complete profile (17 medications,
+   11 supplements, 10 conditions, 9 surgeries, 5 doctors) with
+   roughly 30–50% headroom over the longest real answer in each
+   box. The limits stop any single box from eating the QR; the
+   live meter at the bottom guards the total.
+══════════════════════════════════════════ */
+const LIMITS = {
+  // Paso 1 — contactos
+  '.c-nombre': 40, '.c-tel': 20, '.c-rel': 25,
+  // Paso 2 — datos personales
+  '#nombre': 60, '#lugar_nac': 40, '#imss': 15,
+  '#seguro_nombre': 30, '#seguro_poliza': 25,
+  '#direccion': 100, '#celular': 20, '#email': 50,
+  '#peso': 3, '#estatura': 3,
+  // Paso 3 — antecedentes
+  '#antecedentes_fam': 150,
+  '.enf-nombre': 60, '.enf-desde': 10,
+  '.aler-nombre': 60, '.aler-desde': 15,
+  // Paso 4 — tratamientos
+  '.med-nombre': 40, '.med-padecimiento': 25, '.med-freq': 35, '.med-desde': 10,
+  '.sup-nombre': 30, '.sup-dosis': 20,
+  '.op-nombre': 40, '.op-año': 4,
+  '#dispositivos': 100,
+  // Paso 5 — médicos
+  '.doc-nombre': 40, '.doc-esp': 25, '.doc-tel': 20, '.doc-pad': 30,
+  '#notas': 200,
+};
+
+// repeater id → [max items, add function name, Spanish noun for the message]
+const MAX_ITEMS = {
+  'contacts-repeater':     [3,  'addContact',     'contactos'],
+  'enfermedades-repeater': [12, 'addEnfermedad',  'enfermedades'],
+  'alergias-repeater':     [6,  'addAlergia',     'alergias'],
+  'medicamentos-repeater': [20, 'addMedicamento', 'medicamentos'],
+  'suplementos-repeater':  [14, 'addSuplemento',  'suplementos'],
+  'operaciones-repeater':  [12, 'addOperacion',   'operaciones'],
+  'medicos-repeater':      [6,  'addMedico',      'médicos'],
+};
+
+function limitOf(el) {
+  for (const sel in LIMITS) if (el.matches(sel)) return LIMITS[sel];
+  return 0;
+}
+
+function updateCounter(el) {
+  const max = limitOf(el);
+  if (!max || el.type === 'number') return;
+  let span = el.nextElementSibling;
+  if (!span || !span.classList.contains('char-count')) return;
+  const len = el.value.length;
+  const show = el.tagName === 'TEXTAREA' || len >= max * 0.6;
+  span.textContent = show ? `${len} / ${max}` : '';
+  span.className = 'char-count' + (len >= max ? ' full' : len >= max * 0.85 ? ' near' : '');
+}
+
+function applyLimits(root) {
+  for (const sel in LIMITS) {
+    root.querySelectorAll(sel).forEach(el => {
+      if (el.type === 'number') {
+        // maxlength is ignored on number inputs; trim in the input handler instead
+        el.dataset.maxdigits = LIMITS[sel];
+        return;
+      }
+      el.maxLength = LIMITS[sel];
+      if (!el.nextElementSibling || !el.nextElementSibling.classList.contains('char-count')) {
+        const span = document.createElement('span');
+        span.className = 'char-count';
+        el.insertAdjacentElement('afterend', span);
+      }
+      updateCounter(el);
+    });
+  }
+}
+
+function refreshAddButtons() {
+  for (const id in MAX_ITEMS) {
+    const [max, fn, noun] = MAX_ITEMS[id];
+    const wrap = document.getElementById(id);
+    const btn = wrap && wrap.nextElementSibling;
+    if (!btn || !btn.classList.contains('add-btn')) continue;
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    const full = wrap.querySelectorAll('.repeater-item').length >= max;
+    btn.disabled = full;
+    btn.textContent = full ? `Máximo ${max} ${noun}` : btn.dataset.label;
+  }
+}
+
+// Wrap every add*() so it respects its cap and new rows get limits too.
+for (const id in MAX_ITEMS) {
+  const [max, fn] = MAX_ITEMS[id];
+  const orig = window[fn];
+  window[fn] = function () {
+    const wrap = document.getElementById(id);
+    if (wrap.querySelectorAll('.repeater-item').length >= max) return;
+    orig();
+    applyLimits(wrap.lastElementChild);
+    refreshAddButtons();
+    scheduleMeter();
+  };
+}
+
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset && el.dataset.maxdigits && el.value.length > +el.dataset.maxdigits) {
+    el.value = el.value.slice(0, +el.dataset.maxdigits);
+  }
+  if (el.matches && el.matches('input, textarea')) updateCounter(el);
+  scheduleMeter();
+});
+document.addEventListener('change', () => scheduleMeter());
+
+/* ══════════════════════════════════════════
+   DATA COLLECTION
+══════════════════════════════════════════ */
+function collectData() {
+  // Contacts
+  const contacts = [];
+  document.querySelectorAll('#contacts-repeater .repeater-item').forEach(item => {
+    const n = item.querySelector('.c-nombre')?.value.trim();
+    const t = item.querySelector('.c-tel')?.value.trim();
+    const r = item.querySelector('.c-rel')?.value.trim();
+    if (n || t) contacts.push({ nombre: n, tel: t, rel: r });
+  });
+
+  // Enfermedades
+  const enfermedades = [];
+  document.querySelectorAll('#enfermedades-repeater .repeater-item').forEach(item => {
+    const n = item.querySelector('.enf-nombre')?.value.trim();
+    const d = item.querySelector('.enf-desde')?.value.trim();
+    if (n) enfermedades.push({ nombre: n, desde: d });
+  });
+
+  // Alergias
+  const alergias = [];
+  document.querySelectorAll('#alergias-repeater .repeater-item').forEach(item => {
+    const n = item.querySelector('.aler-nombre')?.value.trim();
+    const d = item.querySelector('.aler-desde')?.value.trim();
+    if (n) alergias.push({ nombre: n, desde: d });
+  });
+
+  // Medicamentos
+  const medicamentos = [];
+  document.querySelectorAll('#medicamentos-repeater .repeater-item').forEach(item => {
+    const n = item.querySelector('.med-nombre')?.value.trim();
+    const p = item.querySelector('.med-padecimiento')?.value.trim();
+    const f = item.querySelector('.med-freq')?.value.trim();
+    const d = item.querySelector('.med-desde')?.value.trim();
+    if (n) medicamentos.push({ nombre: n, padecimiento: p, frecuencia: f, desde: d });
+  });
+
+  // Suplementos
+  const suplementos = [];
+  document.querySelectorAll('#suplementos-repeater .repeater-item').forEach(item => {
+    const n = item.querySelector('.sup-nombre')?.value.trim();
+    const d = item.querySelector('.sup-dosis')?.value.trim();
+    if (n) suplementos.push({ nombre: n, dosis: d });
+  });
+
+  // Operaciones
+  const operaciones = [];
+  document.querySelectorAll('#operaciones-repeater .repeater-item').forEach(item => {
+    const n = item.querySelector('.op-nombre')?.value.trim();
+    const a = item.querySelector('.op-año')?.value.trim();
+    if (n) operaciones.push({ nombre: n, año: a });
+  });
+
+  // Médicos
+  const medicos = [];
+  document.querySelectorAll('#medicos-repeater .repeater-item').forEach(item => {
+    const n = item.querySelector('.doc-nombre')?.value.trim();
+    const e = item.querySelector('.doc-esp')?.value.trim();
+    const t = item.querySelector('.doc-tel')?.value.trim();
+    const p = item.querySelector('.doc-pad')?.value.trim();
+    if (n || e) medicos.push({ nombre: n, especialidad: e, tel: t, padecimiento: p });
+  });
+
+  return {
+    contacts,
+    nombre:          document.getElementById('nombre').value.trim(),
+    fecha_nac:       document.getElementById('fecha_nac').value,
+    lugar_nac:       document.getElementById('lugar_nac').value.trim(),
+    tipo_sangre:     document.getElementById('tipo_sangre').value,
+    peso:            document.getElementById('peso').value.trim(),
+    estatura:        document.getElementById('estatura').value.trim(),
+    imss:            document.getElementById('imss').value.trim(),
+    seguro_nombre:   document.getElementById('seguro_nombre').value.trim(),
+    seguro_poliza:   document.getElementById('seguro_poliza').value.trim(),
+    seguro_vigencia: document.getElementById('seguro_vigencia').value,
+    direccion:       document.getElementById('direccion').value.trim(),
+    celular:         document.getElementById('celular').value.trim(),
+    email:           document.getElementById('email').value.trim(),
+    dnr:             document.querySelector('input[name="dnr"]:checked')?.value || 'No',
+    antecedentes_fam: document.getElementById('antecedentes_fam').value.trim(),
+    enfermedades,
+    alergias,
+    medicamentos,
+    suplementos,
+    operaciones,
+    dispositivos:    document.getElementById('dispositivos').value.trim(),
+    medicos,
+    notas:           document.getElementById('notas').value.trim(),
+  };
+}
+
+/* ══════════════════════════════════════════
+   VALIDATE
+══════════════════════════════════════════ */
+function showError(msg, step) {
+  const old = document.getElementById('error-banner');
+  if (old) old.remove();
+  goTo(step);
+  setTimeout(() => {
+    const screen = (step === 'output' || step === 'preview')
+      ? document.getElementById(step + '-screen')
+      : document.getElementById('step-' + step);
+    const banner = document.createElement('div');
+    banner.id = 'error-banner';
+    banner.textContent = '⚠️ ' + msg;
+    const ref = screen.querySelector('.progress-label') || screen.querySelector('.step-head');
+    if (ref) ref.parentNode.insertBefore(banner, ref.nextSibling);
+    else screen.prepend(banner);
+    banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => banner.remove(), 6000);
+  }, 50);
+}
+
+function validate(data) {
+  if (!data.contacts.length || !data.contacts[0].nombre || !data.contacts[0].tel) {
+    showError('Ingresa al menos un contacto de emergencia con nombre y teléfono.', 1); return false;
+  }
+  if (!data.nombre) { showError('Falta el nombre completo (Paso 2).', 2); return false; }
+  if (!data.fecha_nac) { showError('Falta la fecha de nacimiento (Paso 2).', 2); return false; }
+  if (!data.alergias.length || !data.alergias[0].nombre) {
+    showError('Ingresa al menos una alergia, o escribe "Ninguna" (Paso 3).', 3); return false;
+  }
+  return true;
+}
+
+/* ══════════════════════════════════════════
+   FORMAT HELPERS
+══════════════════════════════════════════ */
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const [y, m, d] = iso.split('-');
+  const months = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  return `${parseInt(d)} ${months[parseInt(m)-1]} ${y}`;
+}
+
+function tr(str, max) {
+  if (!str) return '';
+  str = str.replace(/\n/g, ' ').replace(/\s+/g, ' ').trim();
+  return str.length > max ? str.substring(0, max) + '..' : str;
+}
+
+/* ══════════════════════════════════════════
+   LEGACY EXPAND
+   Decodes the OLD card format (short-key JSON in
+   plain base64). Kept only so cards printed before
+   the compressed format still open. New cards use
+   packData/unpackData below.
+══════════════════════════════════════════ */
+function expandData(c) {
+  return {
+    nombre:           c.n  || '',
+    fecha_nac:        c.fn || '',
+    lugar_nac:        c.ln || '',
+    tipo_sangre:      c.ts || '',
+    peso:             c.pe || '',
+    estatura:         c.es || '',
+    imss:             c.im || '',
+    seguro_nombre:    c.sn || '',
+    seguro_poliza:    c.sp || '',
+    seguro_vigencia:  c.sv || '',
+    direccion:        c.di || '',
+    celular:          c.ce || '',
+    email:            c.em || '',
+    dnr:              c.dnr || 'No',
+    antecedentes_fam: c.af || '',
+    dispositivos:     c.de || '',
+    notas:            c.no || '',
+    contacts:      (c.c  || []).map(x => ({ nombre: x.n, tel: x.t, rel: x.r })),
+    enfermedades:  (c.en || []).map(x => ({ nombre: x.n, desde: x.d })),
+    alergias:      (c.al || []).map(x => ({ nombre: x.n, desde: x.d })),
+    medicamentos:  (c.me || []).map(x => ({ nombre: x.n, padecimiento: x.p, frecuencia: x.f, desde: x.d })),
+    suplementos:   (c.su || []).map(x => ({ nombre: x.n, dosis: x.d })),
+    operaciones:   (c.op || []).map(x => ({ nombre: x.n, año: x.a })),
+    medicos:       (c.md || []).map(x => ({ nombre: x.n, especialidad: x.e, tel: x.t, padecimiento: x.p })),
+  };
+}
+
+/* ══════════════════════════════════════════
+   PACK / UNPACK  (format "z", version 1)
+   Positional arrays instead of {key: value} objects, so no field
+   names are stored at all; empty trailing values are dropped.
+   ⚠ The ORDER below is the format. Never reorder or remove a slot —
+   only append new ones at the end — or already-printed cards break.
+══════════════════════════════════════════ */
+const SCALARS = ['nombre','fecha_nac','lugar_nac','tipo_sangre','peso','estatura','imss',
+  'seguro_nombre','seguro_poliza','seguro_vigencia','direccion','celular','email','dnr',
+  'antecedentes_fam','dispositivos','notas'];
+const LISTS = [
+  ['contacts',     ['nombre','tel','rel']],
+  ['enfermedades', ['nombre','desde']],
+  ['alergias',     ['nombre','desde']],
+  ['medicamentos', ['nombre','padecimiento','frecuencia','desde']],
+  ['suplementos',  ['nombre','dosis']],
+  ['operaciones',  ['nombre','año']],
+  ['medicos',      ['nombre','especialidad','tel','padecimiento']],
+];
+
+function trimTail(a) {
+  while (a.length && (a[a.length - 1] === '' || a[a.length - 1] == null ||
+         (Array.isArray(a[a.length - 1]) && !a[a.length - 1].length))) a.pop();
+  return a;
+}
+
+function packData(d) {
+  const out = SCALARS.map(k => (k === 'dnr' && d.dnr === 'No') ? '' : (d[k] || ''));
+  LISTS.forEach(([k, fields]) =>
+    out.push((d[k] || []).map(item => trimTail(fields.map(f => item[f] || '')))));
+  return trimTail(out);
+}
+
+function unpackData(a) {
+  const d = {};
+  SCALARS.forEach((k, i) => d[k] = (typeof a[i] === 'string') ? a[i] : '');
+  if (!d.dnr) d.dnr = 'No';
+  LISTS.forEach(([k, fields], j) => {
+    const rows = Array.isArray(a[SCALARS.length + j]) ? a[SCALARS.length + j] : [];
+    d[k] = rows.map(r => { const o = {}; fields.forEach((f, i) => o[f] = r[i] || ''); return o; });
+  });
+  return d;
+}
+
+/* ══════════════════════════════════════════
+   COMPRESSION  (raw DEFLATE)
+   Uses the browser's built-in CompressionStream. Older phones
+   that lack it (pre-2023 iPhones, some Androids) load pako from
+   the same CDN as the QR library, so a paramedic's old phone can
+   still open the card.
+══════════════════════════════════════════ */
+let _pako = null;
+function loadPako() {
+  if (_pako) return _pako;
+  _pako = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js';
+    s.onload = () => res(window.pako);
+    s.onerror = rej;
+    document.head.appendChild(s);
+  });
+  return _pako;
+}
+
+async function streamThrough(bytes, stream) {
+  const out = new Response(new Blob([bytes]).stream().pipeThrough(stream));
+  return new Uint8Array(await out.arrayBuffer());
+}
+
+async function deflateRaw(bytes) {
+  try { if (window.CompressionStream) return await streamThrough(bytes, new CompressionStream('deflate-raw')); }
+  catch (e) { /* 'deflate-raw' unsupported in this browser — fall through */ }
+  return (await loadPako()).deflateRaw(bytes, { level: 9 });
+}
+
+async function inflateRaw(bytes) {
+  try { if (window.DecompressionStream) return await streamThrough(bytes, new DecompressionStream('deflate-raw')); }
+  catch (e) { /* fall through */ }
+  return (await loadPako()).inflateRaw(bytes);
+}
+
+/* ══════════════════════════════════════════
+   DIGIT CODEC
+   QR codes store digits ~25% more densely than letters, so the
+   compressed bytes are written as decimal digits: every 6 bytes →
+   15 digits (2^48 < 10^15, and stays inside JS safe integers, so
+   no BigInt needed on old phones). A short last group uses fewer
+   digits; each width is unique, so decoding is unambiguous.
+══════════════════════════════════════════ */
+const DIGIT_W = [0, 3, 5, 8, 10, 13, 15];   // digits for 0..6 bytes
+
+function bytesToDigits(b) {
+  let s = '';
+  for (let i = 0; i < b.length; i += 6) {
+    const n = Math.min(6, b.length - i);
+    let v = 0;
+    for (let k = 0; k < n; k++) v = v * 256 + b[i + k];
+    s += String(v).padStart(DIGIT_W[n], '0');
+  }
+  return s;
+}
+
+function digitsToBytes(s) {
+  const out = [];
+  let i = 0;
+  while (i < s.length) {
+    const rem = s.length - i;
+    const n = rem >= 15 ? 6 : DIGIT_W.indexOf(rem);
+    if (n < 1) throw new Error('bad digit length');
+    let v = Number(s.slice(i, i + DIGIT_W[n]));
+    i += DIGIT_W[n];
+    const chunk = new Array(n);
+    for (let k = n - 1; k >= 0; k--) { chunk[k] = v % 256; v = Math.floor(v / 256); }
+    out.push(...chunk);
+  }
+  return new Uint8Array(out);
+}
+
+/* ══════════════════════════════════════════
+   BUILD QR PAYLOAD
+   Two QR segments: the page address as normal text, then the data
+   as pure digits. The phone reading it just sees one URL:
+     https://gonzalocortes.com/medqr/#z0123456789…
+   'z' marks the compressed format; old cards (plain base64, which
+   always starts with "ey") keep working — see STARTUP.
+══════════════════════════════════════════ */
+let _lastQRSegments = null;
+
+function pageBase() {
+  // origin + path keeps the trailing slash (/medqr/), so scanning
+  // doesn't bounce through a redirect first.
+  return window.location.origin + window.location.pathname;
+}
+
+async function buildQRSegments(d) {
+  const json   = JSON.stringify(packData(d));
+  const packed = await deflateRaw(new TextEncoder().encode(json));
+  return [
+    [pageBase() + '#z', 'Byte'],
+    [bytesToDigits(packed), 'Numeric'],
+  ];
+}
+
+// Returns {ok, version, modules} — version 0 means it does not fit.
+function measureQR(segments) {
+  try {
+    const qr = qrcode(0, 'M');
+    segments.forEach(([s, m]) => qr.addData(s, m));
+    qr.make();
+    return { ok: true, version: (qr.getModuleCount() - 17) / 4, modules: qr.getModuleCount() };
+  } catch (e) {
+    return { ok: false, version: 0, modules: 0 };
+  }
+}
+
+// Space used, as % of the largest possible QR (version 40, level M).
+// Rough but monotonic: based on encoded bits.
+function percentUsed(segments) {
+  let bits = 0;
+  segments.forEach(([s, m]) => {
+    if (m === 'Numeric') bits += 4 + 14 + Math.floor(s.length / 3) * 10 + [0, 4, 7][s.length % 3];
+    else bits += 4 + 16 + new TextEncoder().encode(s).length * 8;
+  });
+  return Math.round(bits / (2331 * 8) * 100);
+}
+
+/* ══════════════════════════════════════════
+   LIVE QR SPACE METER
+══════════════════════════════════════════ */
+let _meterTimer = null, _meterSeq = 0, _lastMeasure = null;
+
+function scheduleMeter() {
+  clearTimeout(_meterTimer);
+  _meterTimer = setTimeout(updateMeter, 350);
+}
+
+async function updateMeter() {
+  const seq = ++_meterSeq;
+  const segs = await buildQRSegments(collectData());
+  if (seq !== _meterSeq) return;                 // a newer keystroke superseded this one
+  const m = measureQR(segs);
+  const pct = m.ok ? Math.min(99, percentUsed(segs)) : 100;
+  _lastMeasure = m;
+  const fill = document.getElementById('qr-meter-fill');
+  const text = document.getElementById('qr-meter-text');
+  fill.style.width = pct + '%';
+  let color, msg;
+  if (!m.ok)               { color = '#C0392B'; msg = '🚫 Ya no cabe en el código QR. Acorta las notas, antecedentes o quita algún elemento.'; }
+  else if (m.version <= 25){ color = '#2d8a2d'; msg = `Espacio usado en el código QR: ${pct}% — fácil de escanear`; }
+  else if (m.version <= 33){ color = '#d4a017'; msg = `Espacio usado en el código QR: ${pct}% — escanea bien, imprímelo grande`; }
+  else                     { color = '#e67e22'; msg = `Espacio usado en el código QR: ${pct}% — muy denso, conviene acortar algo`; }
+  fill.style.background = color;
+  text.textContent = msg;
+}
+
+/* ══════════════════════════════════════════
+   PREVIEW
+══════════════════════════════════════════ */
+async function showPreview() {
+  const data = collectData();
+  if (!validate(data)) return;
+
+  function row(label, val) {
+    if (!val) return '';
+    return `<div class="preview-row"><span class="preview-label">${label}</span><span class="preview-val">${val}</span></div>`;
+  }
+  function listItems(arr) {
+    if (!arr.length) return '';
+    return '<ul class="preview-list">' + arr.map(i => `<li>${i}</li>`).join('') + '</ul>';
+  }
+
+  let html = '';
+
+  // Emergency contacts
+  html += `<div class="preview-section preview-emergency">
+    <div class="preview-section-title">🚨 Contacto de emergencia</div>`;
+  data.contacts.forEach(c => {
+    html += `<div class="preview-row"><span class="preview-label">${c.rel || 'Contacto'}</span><span class="preview-val"><strong>${c.nombre}</strong> — ${c.tel}</span></div>`;
+  });
+  html += `</div>`;
+
+  // Alergias
+  html += `<div class="preview-section preview-allergy">
+    <div class="preview-section-title">⚠️ Alergias e intolerancias</div>
+    <div class="preview-val-full">${data.alergias.map(a => a.nombre + (a.desde ? ` (desde ${a.desde})` : '')).join(' • ')}</div>
+  </div>`;
+
+  // Datos personales
+  html += `<div class="preview-section">
+    <div class="preview-section-title">👤 Datos personales</div>
+    ${row('Nombre', data.nombre)}
+    ${row('Nacimiento', fmtDate(data.fecha_nac))}
+    ${row('Lugar de nac.', data.lugar_nac)}
+    ${row('Tipo de sangre', data.tipo_sangre)}
+    ${row('Peso / Estatura', data.peso ? data.peso+'kg / '+(data.estatura||'?')+'cm' : '')}
+    ${row('IMSS', data.imss)}
+    ${row('Seguro médico', data.seguro_nombre ? data.seguro_nombre + (data.seguro_poliza ? ' — Póliza: '+data.seguro_poliza : '') + (data.seguro_vigencia ? ' — Vigencia: '+fmtDate(data.seguro_vigencia) : '') : '')}
+    ${row('DNR', data.dnr !== 'No' ? data.dnr : '')}
+    ${row('Celular', data.celular)}
+    ${row('Email', data.email)}
+  </div>`;
+
+  // Enfermedades
+  if (data.enfermedades.some(e => e.nombre)) {
+    html += `<div class="preview-section">
+      <div class="preview-section-title">🏥 Enfermedades actuales</div>
+      ${listItems(data.enfermedades.filter(e=>e.nombre).map(e => e.nombre + (e.desde ? ` — desde ${e.desde}` : '')))}
+    </div>`;
+  }
+
+  // Antecedentes
+  if (data.antecedentes_fam) {
+    html += `<div class="preview-section">
+      <div class="preview-section-title">🧬 Antecedentes familiares</div>
+      <div class="preview-val" style="font-family:sans-serif;font-size:.85rem;">${data.antecedentes_fam}</div>
+    </div>`;
+  }
+
+  // Medicamentos
+  if (data.medicamentos.some(m => m.nombre)) {
+    html += `<div class="preview-section">
+      <div class="preview-section-title">💊 Medicamentos</div>
+      ${listItems(data.medicamentos.filter(m=>m.nombre).map(m =>
+        m.nombre
+        + (m.padecimiento ? ` — ${m.padecimiento}` : '')
+        + (m.frecuencia ? ` — ${m.frecuencia}` : '')
+        + (m.desde ? ` (desde ${m.desde})` : '')
+      ))}
+    </div>`;
+  }
+
+  // Suplementos
+  if (data.suplementos.some(s => s.nombre)) {
+    html += `<div class="preview-section">
+      <div class="preview-section-title">🌿 Suplementos y vitaminas</div>
+      ${listItems(data.suplementos.filter(s=>s.nombre).map(s => s.nombre + (s.dosis ? ` — ${s.dosis}` : '')))}
+    </div>`;
+  }
+
+  // Operaciones
+  if (data.operaciones.some(o => o.nombre)) {
+    html += `<div class="preview-section">
+      <div class="preview-section-title">🔪 Operaciones anteriores</div>
+      ${listItems(data.operaciones.filter(o=>o.nombre).map(o => o.nombre + (o.año ? ` — ${o.año}` : '')))}
+    </div>`;
+  }
+
+  // Dispositivos
+  if (data.dispositivos) {
+    html += `<div class="preview-section">
+      <div class="preview-section-title">🔧 Dispositivos implantados</div>
+      <div class="preview-val" style="font-family:sans-serif;font-size:.85rem;">${data.dispositivos}</div>
+    </div>`;
+  }
+
+  // Médicos
+  if (data.medicos.some(m => m.nombre)) {
+    html += `<div class="preview-section">
+      <div class="preview-section-title">👨‍⚕️ Médicos</div>
+      ${listItems(data.medicos.filter(m=>m.nombre||m.especialidad).map(m =>
+        (m.nombre||'') + (m.especialidad ? ` — ${m.especialidad}` : '')
+        + (m.tel ? ` — ${m.tel}` : '')
+        + (m.padecimiento ? ` (${m.padecimiento})` : '')
+      ))}
+    </div>`;
+  }
+
+  // Notas
+  if (data.notas) {
+    html += `<div class="preview-section">
+      <div class="preview-section-title">📝 Notas adicionales</div>
+      <div class="preview-val" style="font-family:sans-serif;font-size:.85rem;">${data.notas}</div>
+    </div>`;
+  }
+
+  document.getElementById('preview-content').innerHTML = html;
+
+  // ── QR size feedback ──
+  // Builds the exact same compressed payload generateQR() will use.
+  const note = document.getElementById('qr-density-note');
+
+  // ── file:// guard ──
+  // Opened as a local file, the page address is file:///… which only exists
+  // on THIS computer; any other phone that scans the QR gets a dead link.
+  // No amount of shrinking fixes that, so it gets its own blocking banner.
+  if (window.location.protocol === 'file:') {
+    note.style.background = '#fdf2f1'; note.style.color = '#962d22'; note.style.border = '2px solid #d9534f';
+    note.innerHTML = '🚫 <strong>Este código QR NO va a funcionar.</strong> Estás viendo esta página como un archivo local en tu computadora (la dirección empieza con "file://"), así que el código QR va a apuntar a un archivo que solo existe en tu computadora — ningún otro teléfono podrá abrirlo. Sube este sitio a GitHub Pages (o cualquier hosting) y genera el código QR desde la dirección real (https://...) antes de usarlo.';
+    goTo('preview');
+    return;
+  }
+
+  const m = measureQR(await buildQRSegments(data));
+  if (!m.ok) {
+    note.style.background = '#fdf2f1'; note.style.color = '#962d22'; note.style.border = '2px solid #d9534f';
+    note.innerHTML = '🚫 <strong>La información no cabe en un código QR.</strong> Regresa y acorta las notas adicionales o los antecedentes familiares, o quita medicamentos/suplementos que ya no tomes. La barra de abajo te dice cuándo ya cabe.';
+  } else if (m.version <= 25) {
+    note.style.background = '#eaf4ea'; note.style.color = '#2e5e2e'; note.style.border = '1px solid #b8dab8';
+    note.innerHTML = '✅ <strong>Código QR:</strong> tamaño compacto, debería escanear con facilidad en la mayoría de condiciones.';
+  } else if (m.version <= 33) {
+    note.style.background = '#fff8e6'; note.style.color = '#8a6d1a'; note.style.border = '1px solid #f0dca0';
+    note.innerHTML = '⚠️ <strong>Código QR:</strong> tamaño moderado. Escanea bien si lo imprimes de al menos 6 cm de lado. Pruébalo con tu teléfono antes de laminar la tarjeta.';
+  } else {
+    note.style.background = '#fdf2f1'; note.style.color = '#962d22'; note.style.border = '1px solid #f0b8b3';
+    note.innerHTML = '⚠️ <strong>Código QR:</strong> cabe, pero es muy denso. Imprímelo de al menos 8 cm de lado y pruébalo con 2–3 teléfonos distintos. Si falla, acorta las notas o los antecedentes familiares.';
+  }
+
+  goTo('preview');
+}
+
+/* ══════════════════════════════════════════
+   QR GENERATION
+══════════════════════════════════════════ */
+// segments: [[text, 'Byte'|'Numeric'], …]
+function makeQR(containerId, segments, size) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = '';
+  try {
+    const qr = qrcode(0, 'M');
+    segments.forEach(([s, m]) => qr.addData(s, m));
+    qr.make();
+    const moduleCount = qr.getModuleCount();
+    // Whole-pixel squares (no blurry half-pixels) plus the standard
+    // 4-square white margin scanners need. Drawn large, then shown
+    // scaled down by CSS, so print and the PNG download stay crisp.
+    const cell  = Math.max(4, Math.floor(size / (moduleCount + 8)));
+    const QUIET = cell * 4;
+    const full  = cell * moduleCount + QUIET * 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = full; canvas.height = full;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, full, full);
+    ctx.fillStyle = '#000000';
+    for (let r = 0; r < moduleCount; r++)
+      for (let c = 0; c < moduleCount; c++)
+        if (qr.isDark(r, c)) ctx.fillRect(QUIET + c * cell, QUIET + r * cell, cell, cell);
+    el.appendChild(canvas);
+  } catch(e) {
+    console.error('QR error:', e);
+    el.innerHTML = '<p style="color:#C0392B;font-size:13px;font-family:sans-serif;padding:12px;">La información es demasiado larga para un código QR. Regresa y acorta las notas o los antecedentes.</p>';
+    return false;
+  }
+  return true;
+}
+
+async function generateQR() {
+  const data = collectData();
+  if (!validate(data)) return;
+  const segments = await buildQRSegments(data);
+  if (!measureQR(segments).ok) {
+    showError('La información no cabe en el código QR. Acorta las notas adicionales o los antecedentes familiares, o quita algún elemento. La barra de abajo te dice cuándo ya cabe.', 5);
+    return;
+  }
+  _lastQRSegments = segments;
+
+  // Wallet card info panel
+  document.getElementById('ci-nombre').textContent   = data.nombre;
+  document.getElementById('ci-dob').textContent      = fmtDate(data.fecha_nac);
+  document.getElementById('ci-sangre').textContent   = data.tipo_sangre || '—';
+  const c1 = data.contacts[0];
+  document.getElementById('ci-contacto-row').innerHTML =
+    `<strong>Emergencia:</strong> ${c1.nombre} ${c1.tel}`;
+  document.getElementById('ci-alergias').textContent =
+    '⚠ ALERGIAS: ' + (data.alergias.map(a=>a.nombre).join(', ') || 'Ninguna');
+
+  makeQR('qr-container', segments, 1200);
+
+  goTo('output');
+  showWalletView();
+}
+
+/* ══════════════════════════════════════════
+   SHOW WALLET VIEW
+══════════════════════════════════════════ */
+function showWalletView() {
+  document.getElementById('wallet-card').style.display = '';
+}
+
+/* ══════════════════════════════════════════
+   PRINT
+══════════════════════════════════════════ */
+function printCard() {
+  document.getElementById('wallet-card').style.display = '';
+  window.print();
+}
+
+/* ══════════════════════════════════════════
+   DOWNLOAD WALLET
+══════════════════════════════════════════ */
+function downloadWallet() {
+  const card = document.getElementById('wallet-card');
+  card.style.display = '';
+  html2canvas(card, { scale: 3, backgroundColor: '#ffffff', useCORS: true }).then(canvas => {
+    const link = document.createElement('a');
+    link.download = 'medqr-tarjeta.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+}
+
+/* ══════════════════════════════════════════
+   RESTART
+══════════════════════════════════════════ */
+function restart() {
+  if (!confirm('¿Seguro que quieres empezar de nuevo? Se borrarán todos los datos.')) return;
+  document.querySelectorAll('input[type="text"],input[type="date"],input[type="tel"],input[type="email"],input[type="number"],textarea')
+    .forEach(el => el.value = '');
+  document.querySelectorAll('select').forEach(el => el.selectedIndex = 0);
+  const dnrDef = document.querySelector('input[name="dnr"][value="No"]');
+  if (dnrDef) dnrDef.checked = true;
+  // Reset repeaters to single empty item
+  ['enfermedades','alergias','medicamentos','suplementos','operaciones','medicos'].forEach(id => {
+    const wrap = document.getElementById(id + '-repeater');
+    if (!wrap) return;
+    const first = wrap.querySelector('.repeater-item');
+    const extras = wrap.querySelectorAll('.repeater-item:not(:first-child)');
+    extras.forEach(e => e.remove());
+    if (first) first.querySelectorAll('input,textarea').forEach(el => el.value = '');
+  });
+  const contactsWrap = document.getElementById('contacts-repeater');
+  const extras = contactsWrap.querySelectorAll('.repeater-item:not(:first-child)');
+  extras.forEach(e => e.remove());
+  contactsWrap.querySelectorAll('input').forEach(el => el.value = '');
+  document.querySelectorAll('input, textarea').forEach(updateCounter);
+  refreshAddButtons();
+  scheduleMeter();
+  goTo(1);
+}
+
+/* ══════════════════════════════════════════
+   VIEWER — renders ficha when QR is scanned
+══════════════════════════════════════════ */
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const [y, m, d] = iso.split('-');
+  const months = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  return parseInt(d) + ' ' + months[parseInt(m)-1] + ' ' + y;
+}
+
+function row(label, val) {
+  if (!val) return '';
+  return '<div class="v-row"><span class="v-label">' + label + '</span><span class="v-val">' + val + '</span></div>';
+}
+
+function listItems(arr, fn) {
+  if (!arr || !arr.length) return '';
+  return arr.map(i => {
+    const main = fn(i);
+    return main ? '<div class="v-list-item"><span>' + main + '</span></div>' : '';
+  }).join('');
+}
+
+function renderViewer(d) {
+  // Hide everything else, show viewer
+  document.querySelector('.privacy-banner').style.display = 'none';
+  document.getElementById('qr-meter').style.display = 'none';
+  document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+  const vs = document.getElementById('viewer-screen');
+  vs.style.display = 'block';
+
+  // Elaboration date
+  const now = new Date();
+  const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  document.getElementById('v-elaboracion').textContent =
+    'Actualizado: ' + now.getDate() + ' de ' + meses[now.getMonth()] + ' de ' + now.getFullYear();
+
+  let html = '';
+
+  // ── EMERGENCY CONTACT ──
+  if (d.contacts && d.contacts.length) {
+    html += '<div class="v-section v-emergency"><div class="v-section-inner">';
+    html += '<div class="v-section-title">🚨 Contacto de emergencia — LLAMAR PRIMERO</div>';
+    d.contacts.forEach(c => {
+      html += '<div class="v-contact-row">';
+      if (c.rel) html += '<span class="v-contact-rel">' + c.rel + ' — </span>';
+      html += '<span class="v-contact-name">' + (c.nombre||'') + '</span> ';
+      html += '<span class="v-contact-tel">📞 ' + (c.tel||'') + '</span>';
+      html += '</div>';
+    });
+    html += '</div></div>';
+  }
+
+  // ── ALERGIAS ──
+  if (d.alergias && d.alergias.some(a => a.nombre)) {
+    html += '<div class="v-section v-allergy"><div class="v-section-inner">';
+    html += '<div class="v-section-title">⚠️ Alergias e intolerancias — CRÍTICO</div>';
+    html += '<div class="v-allergy-text">';
+    html += d.alergias.filter(a=>a.nombre).map(a => a.nombre + (a.desde ? ' (desde ' + a.desde + ')' : '')).join(' &bull; ');
+    html += '</div></div></div>';
+  }
+
+  // ── DATOS PERSONALES ──
+  html += '<div class="v-section"><div class="v-section-inner">';
+  html += '<div class="v-section-title">👤 Datos personales</div>';
+  html += row('Nombre', d.nombre);
+  html += row('Nacimiento', fmtDate(d.fecha_nac));
+  html += row('Lugar de nac.', d.lugar_nac);
+  html += row('Tipo de sangre', d.tipo_sangre);
+  if (d.peso || d.estatura) html += row('Peso / Estatura', (d.peso||'?') + 'kg / ' + (d.estatura||'?') + 'cm');
+  html += row('IMSS', d.imss);
+  if (d.seguro_nombre) {
+    let seg = d.seguro_nombre;
+    if (d.seguro_poliza)  seg += ' — Póliza: ' + d.seguro_poliza;
+    if (d.seguro_vigencia) seg += ' — Vigencia: ' + fmtDate(d.seguro_vigencia);
+    html += row('Seguro médico', seg);
+  }
+  if (d.dnr && d.dnr !== 'No') html += row('Vol. anticipada', d.dnr);
+  html += row('Celular', d.celular);
+  html += row('Email', d.email);
+  html += row('Dirección', d.direccion);
+  html += '</div></div>';
+
+  // ── ENFERMEDADES ──
+  if (d.enfermedades && d.enfermedades.some(e=>e.nombre)) {
+    html += '<div class="v-section"><div class="v-section-inner">';
+    html += '<div class="v-section-title">🏥 Enfermedades actuales</div>';
+    html += '<div class="v-list">';
+    html += listItems(d.enfermedades.filter(e=>e.nombre), e =>
+      '<strong>' + e.nombre + '</strong>' + (e.desde ? ' <span class="v-list-sub">— desde ' + e.desde + '</span>' : '')
+    );
+    html += '</div></div></div>';
+  }
+
+  // ── ANTECEDENTES ──
+  if (d.antecedentes_fam) {
+    html += '<div class="v-section"><div class="v-section-inner">';
+    html += '<div class="v-section-title">🧬 Antecedentes familiares</div>';
+    html += '<div style="font-family:sans-serif;font-size:.88rem;line-height:1.6;color:var(--ink)">' + d.antecedentes_fam + '</div>';
+    html += '</div></div>';
+  }
+
+  // ── MEDICAMENTOS ──
+  if (d.medicamentos && d.medicamentos.some(m=>m.nombre)) {
+    html += '<div class="v-section"><div class="v-section-inner">';
+    html += '<div class="v-section-title">💊 Medicamentos actuales</div>';
+    html += '<div class="v-list">';
+    html += listItems(d.medicamentos.filter(m=>m.nombre), m => {
+      let s = '<strong>' + m.nombre + '</strong>';
+      if (m.padecimiento) s += ' <span class="v-list-sub">— ' + m.padecimiento + '</span>';
+      if (m.frecuencia)   s += ' <span class="v-list-sub">— ' + m.frecuencia + '</span>';
+      if (m.desde)        s += ' <span class="v-list-sub">(desde ' + m.desde + ')</span>';
+      return s;
+    });
+    html += '</div></div></div>';
+  }
+
+  // ── SUPLEMENTOS ──
+  if (d.suplementos && d.suplementos.some(s=>s.nombre)) {
+    html += '<div class="v-section"><div class="v-section-inner">';
+    html += '<div class="v-section-title">🌿 Suplementos y vitaminas</div>';
+    html += '<div class="v-list">';
+    html += listItems(d.suplementos.filter(s=>s.nombre), s =>
+      '<strong>' + s.nombre + '</strong>' + (s.dosis ? ' <span class="v-list-sub">— ' + s.dosis + '</span>' : '')
+    );
+    html += '</div></div></div>';
+  }
+
+  // ── OPERACIONES ──
+  if (d.operaciones && d.operaciones.some(o=>o.nombre)) {
+    html += '<div class="v-section"><div class="v-section-inner">';
+    html += '<div class="v-section-title">🔪 Operaciones anteriores</div>';
+    html += '<div class="v-list">';
+    html += listItems(d.operaciones.filter(o=>o.nombre), o =>
+      '<strong>' + o.nombre + '</strong>' + (o.año ? ' <span class="v-list-sub">— ' + o.año + '</span>' : '')
+    );
+    html += '</div></div></div>';
+  }
+
+  // ── DISPOSITIVOS ──
+  if (d.dispositivos) {
+    html += '<div class="v-section"><div class="v-section-inner">';
+    html += '<div class="v-section-title">🔧 Dispositivos implantados</div>';
+    html += '<div style="font-family:sans-serif;font-size:.88rem;color:var(--ink)">' + d.dispositivos + '</div>';
+    html += '</div></div>';
+  }
+
+  // ── MÉDICOS ──
+  if (d.medicos && d.medicos.some(m=>m.nombre)) {
+    html += '<div class="v-section"><div class="v-section-inner">';
+    html += '<div class="v-section-title">👨‍⚕️ Médicos actuales</div>';
+    html += '<div class="v-list">';
+    html += listItems(d.medicos.filter(m=>m.nombre||m.especialidad), m => {
+      let s = '<strong>' + (m.nombre||'') + '</strong>';
+      if (m.especialidad)  s += ' <span class="v-list-sub">— ' + m.especialidad + '</span>';
+      if (m.tel)           s += ' <span class="v-list-sub">📞 ' + m.tel + '</span>';
+      if (m.padecimiento)  s += ' <span class="v-list-sub">(' + m.padecimiento + ')</span>';
+      return s;
+    });
+    html += '</div></div></div>';
+  }
+
+  // ── NOTAS ──
+  if (d.notas) {
+    html += '<div class="v-section"><div class="v-section-inner">';
+    html += '<div class="v-section-title">📝 Notas adicionales</div>';
+    html += '<div style="font-family:sans-serif;font-size:.88rem;line-height:1.6;color:var(--ink)">' + d.notas + '</div>';
+    html += '</div></div>';
+  }
+
+  // ── FECHA ELABORACIÓN ──
+  html += '<div class="v-fecha">Ficha generada con MedQR — gonzalocortes.com/medqr</div>';
+
+  document.getElementById('viewer-body').innerHTML = html;
+}
+
+/* ══════════════════════════════════════════
+   STARTUP — check for hash data
+══════════════════════════════════════════ */
+// Anything decoded from a link is untrusted (anyone can type a URL with
+// gonzalocortes.com/medqr#… in it), so every string is HTML-escaped
+// before renderViewer() puts it on the page.
+function escHTML(v) {
+  if (typeof v === 'string')
+    return v.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  if (Array.isArray(v)) return v.map(escHTML);
+  if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = escHTML(v[k]); return o; }
+  return v;
+}
+
+async function decodeHash(hash) {
+  if (hash[0] === 'z') {
+    // New compressed format: 'z' + digits
+    const bytes = await inflateRaw(digitsToBytes(hash.slice(1)));
+    return unpackData(JSON.parse(new TextDecoder().decode(bytes)));
+  }
+  // Old format (cards printed before compression): short-key JSON in base64
+  const json = decodeURIComponent(escape(atob(hash)));
+  return expandData(JSON.parse(json));
+}
+
+(function() {
+  const hash = window.location.hash.slice(1);
+  if (!hash) return; // normal form mode
+  // Hide the form immediately so it never flashes while decoding
+  document.documentElement.style.visibility = 'hidden';
+  const show = data => {
+    const run = () => { renderViewer(escHTML(data)); document.documentElement.style.visibility = ''; };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+    else run();
+  };
+  decodeHash(hash).then(show).catch(e => {
+    console.warn('MedQR: could not parse hash data', e);
+    document.documentElement.style.visibility = '';
+  });
+})();
+
+// Form mode setup: limits, counters, buttons, meter
+document.addEventListener('DOMContentLoaded', () => {
+  if (window.location.hash.length > 1) return;
+  applyLimits(document);
+  refreshAddButtons();
+  updateMeter();
+});
+
+</script>
+</body>
+</html>
